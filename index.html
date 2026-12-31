@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FIRE calculator</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<script>if (location.protocol === "file:") document.querySelectorAll('link[href="icon.png"]').forEach(l => l.href = "icons/fire_calculator.png");</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #fdf3ee; --surface: #ffffff; --field: #ffffff; --text: #1f1714; --muted: #6e5d57;
+    --grid: #f0e6e2; --axis: #d6c5be; --border: rgba(110,40,10,.13); --tint: #fdeade;
+    --s1: #e04e14; --s2: #b81d24; --s3: #e09000; --s4: #a3154a; --error: #c22f30;
+    --s1-text: #b23c0a; --s3-text: #8a5800; --warn: #9a4a00;
+    --shadow: 0 2px 10px rgba(120,45,10,.09);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #170e0b; --surface: #241714; --field: #1b110e; --text: #f7efec; --muted: #bca8a0;
+      --grid: #3b2a24; --axis: #654a41; --border: rgba(255,170,130,.16); --tint: #43231a;
+      --s1: #f4672a; --s2: #e5484d; --s3: #e5a11a; --s4: #ee6c93; --error: #ff7b72;
+      --s1-text: #ff8a55; --s3-text: #f0b23c; --warn: #f0a35c;
+      --shadow: 0 2px 10px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--page); color: var(--text);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 1760px; margin: 0 auto; padding: 0 clamp(12px, 2.5vw, 40px); }
+  header { background: linear-gradient(110deg, #9f1218, #cc4a0a); color: #fff; padding: 20px 0 62px; }
+  header h1 { font-size: 26px; margin: 0; }
+  header p { margin: 4px 0 0; opacity: .85; }
+  main { padding-bottom: 32px; }
+
+  .solve-title { color: #fff; font-weight: 600; margin: -46px 0 8px; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .tabs button { font: inherit; text-align: left; color: var(--text); background: var(--surface); cursor: pointer;
+                 border: 2px solid var(--border); border-radius: 12px; padding: 12px 16px; box-shadow: var(--shadow); }
+  .tabs button:hover { border-color: var(--s1); }
+  .tabs b { display: block; font-size: 17px; }
+  .tabs span { display: block; font-size: 13px; color: var(--muted); }
+  .tabs button[aria-selected="true"] { background: #c2410c; border-color: #ffb38a; color: #fff; }
+  .tabs button[aria-selected="true"] span { color: #fff0e8; }
+
+  .layout { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; box-shadow: var(--shadow); }
+  .side, .results { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+
+  fieldset { border: 0; border-top: 3px solid var(--group); margin: 0 0 18px; padding: 10px 0 0; min-width: 0; }
+  legend { float: left; width: 100%; font-size: 12px; font-weight: 700; letter-spacing: .06em;
+           text-transform: uppercase; color: var(--group-text); margin-bottom: 10px; }
+  fieldset > div { clear: both; margin-bottom: 12px; }
+  label { display: block; font-weight: 600; margin-bottom: 4px; }
+  label.check { display: flex; gap: 8px; align-items: center; }
+  .unit { display: flex; min-width: 0; align-items: center; background: var(--field);
+          border: 1px solid var(--axis); border-radius: 8px; }
+  .unit span { color: var(--muted); padding: 0 10px; }
+  .unit input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; }
+  .unit:focus-within { border-color: var(--s1); box-shadow: 0 0 0 3px var(--tint); }
+  .unit:has(input.bad) { border-color: var(--error); }
+  input, select { font: inherit; color: var(--text); padding: 8px 10px; }
+  input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+  select, #preset-name { width: 100%; background: var(--field); border: 1px solid var(--axis); border-radius: 8px; }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .hint:empty { display: none; }
+  .tips { margin-top: 4px; font-size: 13px; }
+  .tips summary { width: fit-content; color: var(--group-text); cursor: pointer; }
+  .tips summary:hover { text-decoration: underline; }
+  .tips[open] { background: var(--tint); border-radius: 8px; padding: 8px 10px; }
+  .tips ul { list-style: none; margin: 8px 0 0; padding: 0; }
+  .tips li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+  .tips li b { white-space: nowrap; }
+  .tips p { margin: 8px 0 0; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .error { color: var(--error); font-weight: 600; }
+  .button { font: inherit; width: 100%; color: var(--muted); background: none; cursor: pointer;
+            border: 1px solid var(--axis); border-radius: 8px; padding: 7px; }
+  .button:hover { color: var(--text); border-color: var(--s1); }
+  .buttons { display: flex; gap: 8px; margin-top: 10px; }
+
+  .hero { background: linear-gradient(120deg, var(--tint), var(--surface) 75%); border-left: 6px solid var(--s1); }
+  .result-label { color: var(--muted); }
+  .result-value { font-size: clamp(34px, 4vw, 52px); font-weight: 750; color: var(--s1); line-height: 1.2; overflow-wrap: anywhere; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-top: 16px; }
+  .stats:empty { display: none; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--s1); border-radius: 8px; padding: 10px 12px; }
+  .stat span { display: block; color: var(--muted); font-size: 13px; }
+  .stat b { font-size: 20px; overflow-wrap: anywhere; }
+
+  .chart-head { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .chart-head h2 { margin: 0; }
+  .chart-head select { width: auto; }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; background: var(--s1); }
+  .legend i.line { height: 3px; vertical-align: 3px; }
+  .chart { position: relative; }
+  svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+  svg text { fill: var(--muted); font-size: 12px; }
+  .tooltip { position: absolute; top: 8px; pointer-events: none; background: var(--surface); border: 1px solid var(--axis);
+             border-radius: 8px; padding: 8px 10px; font-size: 13px; width: max-content; max-width: 100%; box-shadow: var(--shadow); }
+  .table-wrap { max-height: 460px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 14px; }
+  th, td { text-align: right; padding: 7px 10px; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--tint); font-weight: 600; z-index: 1; }
+  th:first-child, td:first-child { text-align: left; position: sticky; left: 0; }
+  th:first-child { z-index: 2; }
+  tbody tr { background: var(--surface); }
+  tbody tr:nth-child(even) { background: color-mix(in srgb, var(--tint) 45%, var(--surface)); }
+  td:first-child { background: inherit; }
+  .busy .results, .busy .result-bar b { opacity: .5; }
+  .result-bar { display: none; }
+
+  @media (max-width: 1200px) { .layout { grid-template-columns: 320px minmax(0, 1fr); } }
+  @media (max-width: 1000px) {
+    .tabs { grid-template-columns: 1fr; }
+    .layout { grid-template-columns: minmax(0, 1fr); }
+    .side { display: contents; }
+    .results { order: 1; }
+    .presets { order: 2; }
+    html { scroll-padding-top: 76px; }
+    .result-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%;
+                  position: sticky; top: 6px; z-index: 5; margin-bottom: 18px; padding: 8px 14px; font: inherit; text-align: left;
+                  color: var(--muted); background: var(--surface); border: 2px solid var(--s1); border-radius: 12px;
+                  box-shadow: var(--shadow); cursor: pointer; }
+    .result-bar.off { visibility: hidden; }
+    .result-bar span { font-size: 13px; }
+    .result-bar > span:last-child { white-space: nowrap; }
+    .result-bar b { display: block; font-size: 18px; line-height: 1.25; color: var(--s1-text); overflow-wrap: anywhere; }
+  }
+  @media (max-width: 1000px), (pointer: coarse) {
+    input, select { font-size: 16px; }
+    /* A finger-sized target without spreading the form out as much. */
+    .tips summary { padding: 12px 12px 12px 0; margin: -8px 0 -6px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>FIRE calculator</h1>
+    <p>See whether your money lasts when you live off it, across thousands of possible futures.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="solve-title" id="solve-title">What do you want to calculate?</div>
+  <div class="tabs" role="tablist" aria-labelledby="solve-title">
+    <button type="button" role="tab" data-mode="success"><b>Chance of success</b><span>Will my money last?</span></button>
+    <button type="button" role="tab" data-mode="withdrawal"><b>Safe withdrawal</b><span>How much can I take out?</span></button>
+    <button type="button" role="tab" data-mode="capital"><b>Capital needed</b><span>How much do I need to stop working?</span></button>
+  </div>
+
+  <button type="button" class="result-bar" id="result-bar"><span><span id="bar-label"></span><b id="bar-value"></b></span><span>Details ↓</span></button>
+
+  <div class="layout" role="tabpanel" id="panel">
+    <div class="side">
+    <form class="card" id="form" autocomplete="off" onsubmit="return false">
+      <fieldset style="--group: var(--s1); --group-text: var(--s1-text)">
+        <legend>Your money</legend>
+        <div data-for="success withdrawal">
+          <label for="start">Starting amount</label>
+          <div class="unit"><span>€</span><input id="start" inputmode="decimal" value="1000000"></div>
+          <div class="hint" id="start-hint"></div>
+          <details class="tips"><summary>Examples and tips</summary><p>Count what you can sell to live from: ETFs, shares, bonds and savings, all in euros.</p><p>Leave out your own home, and pension pots you cannot open yet.</p></details>
+        </div>
+        <div data-for="success">
+          <label for="withdraw">Yearly withdrawal in year 1</label>
+          <div class="unit"><input id="withdraw" inputmode="decimal" value="3.5"><span>%</span></div>
+          <div class="hint" id="withdraw-hint"></div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>Careful, or stopping very early</span><b>3%</b></li><li><span>Middle ground</span><b>3.5%</b></li><li><span>The classic “4% rule”</span><b>4%</b></li></ul><p>The 4% rule comes from American history and a 30-year retirement. European investors who stop early often plan with less.</p></details>
+        </div>
+        <div data-for="capital">
+          <label for="spending">Monthly amount to take out in year 1</label>
+          <div class="unit"><span>€</span><input id="spending" inputmode="decimal" value="3000"></div>
+          <div class="hint">In today’s money, before any tax you pay on the portfolio. Includes what other income pays for.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>Average household, Germany</span><b>≈ €3&nbsp;500</b></li><li><span>Average household, Belgium</span><b>≈ €3&nbsp;600</b></li><li><span>Average household, Netherlands</span><b>≈ €3&nbsp;900</b></li></ul><p>These are 2020 survey figures raised with inflation. They count a notional rent for homeowners, so without rent or a mortgage you may need less.</p><p>If you have a pension, rent or other income, fill in your full spending here and add the income under Other income.</p></details>
+        </div>
+        <div data-for="withdrawal capital">
+          <label for="confidence">Wanted chance of success</label>
+          <div class="unit"><input id="confidence" inputmode="decimal" value="90"><span>%</span></div>
+          <div class="hint">Higher is safer, but takes more money or a lower withdrawal.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>You can spend less in bad years</span><b>80%</b></li><li><span>Balanced</span><b>90%</b></li><li><span>Little room to adjust</span><b>95%</b></li></ul><p>The simulation never cuts your spending. In real life you could, which makes a somewhat lower chance easier to accept.</p></details>
+        </div>
+        <div>
+          <label for="years">How long the money must last</label>
+          <div class="unit"><input id="years" inputmode="numeric" value="40"><span>years</span></div>
+          <div class="hint">From the day you stop working to the oldest age you plan for.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>FIRE at 45, plan to 95</span><b>50 years</b></li><li><span>FIRE at 55, plan to 95</span><b>40 years</b></li><li><span>FIRE at 65, plan to 95</span><b>30 years</b></li></ul><p>At 65, people in the EU live about 20 more years on average: 22 for women and 18 for men. Many live longer, so plan beyond the average.</p></details>
+        </div>
+      </fieldset>
+
+      <fieldset style="--group: var(--s3); --group-text: var(--s3-text)">
+        <legend>Market assumptions</legend>
+        <div>
+          <label for="rate">Expected yearly return</label>
+          <div class="unit"><input id="rate" inputmode="decimal" value="6.5"><span>%</span></div>
+          <div class="hint" id="rate-hint">The long-run compound (annualised) return, before inflation and costs.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>Global shares</span><b>6.5–7%</b></li><li><span>60% shares, 40% bonds</span><b>≈ 5.5%</b></li><li><span>Euro government bonds</span><b>≈ 4%</b></li><li><span>Euro savings</span><b>≈ 2.5%</b></li></ul><p>These are expectations in euros, not promises. World shares returned about 6.6% a year in euros from the end of 2000 to late 2026, including a fall of more than 50%.</p></details>
+        </div>
+        <div>
+          <label for="sd">Standard deviation of yearly returns</label>
+          <div class="unit"><input id="sd" inputmode="decimal" value="16"><span>%</span></div>
+          <div class="hint">How much returns swing from year to year.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>Global shares</span><b>≈ 16%</b></li><li><span>60% shares, 40% bonds</span><b>≈ 10%</b></li><li><span>Euro government bonds</span><b>≈ 5%</b></li></ul><p>With the example values for global shares, about two in three years end between a loss of 8% and a gain of 24%.</p><p>Risk and return are linked: calmer investments usually return less, and riskier ones swing more. If you change one, adjust the other to match.</p></details>
+        </div>
+        <div>
+          <label for="inflation">Yearly inflation</label>
+          <div class="unit"><input id="inflation" inputmode="decimal" value="2.2"><span>%</span></div>
+          <div class="hint">The withdrawal rises by this after each year.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>Target of the European Central Bank</span><b>2%</b></li><li><span>Euro area average, 1999–2025</span><b>2.1%</b></li><li><span>Worst year, 2022</span><b>8.4%</b></li></ul><p>Your own country and spending can differ from the euro area average.</p></details>
+        </div>
+        <div>
+          <label for="costs">Yearly costs</label>
+          <div class="unit"><input id="costs" inputmode="decimal" value="0.2"><span>%</span></div>
+          <div class="hint">Fund fees plus what your broker or bank charges each year.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>World index ETF</span><b>≈ 0.1–0.2%</b></li><li><span>Actively managed fund</span><b>often 1% or more</b></li></ul><p>You find the fund’s yearly fee as “ongoing costs” or TER in its key information document. Add any custody or service fee.</p></details>
+        </div>
+      </fieldset>
+
+      <fieldset style="--group: var(--s2); --group-text: var(--s2)">
+        <legend>Other income</legend>
+        <div>
+          <label class="check"><input type="checkbox" id="income"> Include other income</label>
+          <div class="hint">A steady stream such as a pension, an annuity, rent or part-time work. It pays part of your monthly amount, so you take less from the portfolio. Anything left over is invested.</div>
+        </div>
+        <div data-income>
+          <label for="incomeAmount">Monthly income, after tax</label>
+          <div class="unit"><span>€</span><input id="incomeAmount" inputmode="decimal" value="1000"></div>
+          <div class="hint">The calculator does not tax this, so fill in what you actually receive.</div>
+          <details class="tips"><summary>Examples and tips</summary><p>If it is paid more or less than 12 times a year, divide the yearly total by 12.</p><p>For several streams that run over the same years, add them up.</p></details>
+        </div>
+        <div data-income>
+          <label for="incomeStart">Starts after</label>
+          <div class="unit"><input id="incomeStart" inputmode="numeric" value="20"><span>years</span></div>
+          <div class="hint">Counted from the day you stop working. 0 means right away.</div>
+          <div class="hint warn" id="income-late"></div>
+          <details class="tips"><summary>Examples and tips</summary><p>FIRE at 45 with a pension from 67: fill in 22.</p></details>
+        </div>
+        <div data-income>
+          <label for="incomeYears">Lasts for</label>
+          <div class="unit"><input id="incomeYears" inputmode="numeric" value="" placeholder="the rest of the plan"><span>years</span></div>
+          <div class="hint">Leave empty if it never stops.</div>
+          <details class="tips"><summary>Examples and tips</summary><p>Part-time work for your first 10 years: starts after 0, lasts for 10.</p></details>
+        </div>
+        <div data-income>
+          <label class="check"><input type="checkbox" id="incomeIndexed" checked> Rises with inflation</label>
+          <div class="hint">On: the amount is in today’s money. Off: it is the fixed number of euros you will be paid.</div>
+          <details class="tips"><summary>Examples and tips</summary><p>Many state pensions follow prices or wages. Many annuities pay a fixed amount, which buys less every year. Check your own contract.</p></details>
+        </div>
+      </fieldset>
+
+      <fieldset style="--group: var(--s4); --group-text: var(--s4)">
+        <legend>Taxes</legend>
+        <div>
+          <label class="check"><input type="checkbox" id="taxes"> Include taxes</label>
+          <div class="hint">Taxes are paid from the portfolio at the end of each year, on top of your withdrawals. The values filled in are for one person in Belgium (2026 rules). Check the rules that apply to you.</div>
+        </div>
+        <div data-tax>
+          <label for="wealthRate">Yearly tax on portfolio value</label>
+          <div class="unit"><input id="wealthRate" inputmode="decimal" value="0"><span>%</span></div>
+          <div class="hint">Charged every year, whether or not you sell.</div>
+          <details class="tips"><summary>Examples and tips</summary><p>Use this if your country taxes what you own. Leave it at 0 if it only taxes profit.</p><p>Some countries tax an assumed return instead of your real one. Multiply the two rates to get the yearly tax: an assumed 5% return taxed at 30% is 1.5% a year.</p></details>
+        </div>
+        <div data-tax>
+          <label for="wealthExempt">Portfolio value free of this tax</label>
+          <div class="unit"><span>€</span><input id="wealthExempt" inputmode="decimal" value="0"></div>
+          <div class="hint">The tax above is only charged on the part over this amount.</div>
+          <details class="tips"><summary>Examples and tips</summary><p>Often set per person, so a couple may be able to count it twice.</p></details>
+        </div>
+        <div data-tax>
+          <label for="gainsRate">Tax on realised gains</label>
+          <div class="unit"><input id="gainsRate" inputmode="decimal" value="10"><span>%</span></div>
+          <div class="hint">On the profit part of what you sell, including what you sell to pay tax.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>Belgium, accumulating share ETFs</span><b>10%</b></li></ul></details>
+        </div>
+        <div data-tax>
+          <label for="gainsExempt">Gains free of tax per year</label>
+          <div class="unit"><span>€</span><input id="gainsExempt" inputmode="decimal" value="10000"></div>
+          <div class="hint">Both tax-free amounts rise with inflation.</div>
+          <details class="tips"><summary>Examples and tips</summary><ul><li><span>Belgium, per person</span><b>€10&nbsp;000</b></li></ul><p>This is the 2026 amount. It rises with inflation, and a couple can count it twice if both own part of the portfolio.</p></details>
+        </div>
+        <div data-tax>
+          <label for="gainShare">Share of the starting amount that is already gain</label>
+          <div class="unit"><input id="gainShare" inputmode="decimal" value="0"><span>%</span></div>
+          <div class="hint">Only matters for the tax on gains.</div>
+          <details class="tips"><summary>Examples and tips</summary><p>If you paid €600&nbsp;000 for a portfolio now worth €1&nbsp;000&nbsp;000, €400&nbsp;000 is gain. Fill in 40%.</p><p>In Belgium, only count gains made since the end of 2025. Earlier gains are not taxed.</p></details>
+        </div>
+      </fieldset>
+
+      <button type="button" class="button" id="reset-button">Reset to example values</button>
+      <div class="hint">Examples are rough guides for European investors, from late 2026. They are not advice.</div>
+    </form>
+
+    <section class="card presets">
+      <h2>Presets</h2>
+      <label for="preset-name">Preset name (optional)</label>
+      <input id="preset-name" maxlength="60" autocomplete="off">
+      <div class="buttons">
+        <button type="button" class="button" id="export">Export to file</button>
+        <button type="button" class="button" id="import">Import from file</button>
+      </div>
+      <input type="file" id="import-file" accept=".json,application/json" hidden>
+      <div class="hint" id="preset-status" role="status">Also reads presets from the compound interest calculator.</div>
+    </section>
+    </div>
+
+    <div class="results">
+      <section class="card hero" aria-live="polite">
+        <div class="result-label" id="result-label"></div>
+        <div class="result-value" id="result-value"></div>
+        <div id="result-note" class="result-label"></div>
+        <div class="stats" id="stats"></div>
+      </section>
+
+      <section class="card" data-result>
+        <div class="chart-head">
+          <h2>Portfolio over time</h2>
+          <select id="view" aria-label="Kind of money shown in the charts and table">
+            <option value="today">in today's money</option>
+            <option value="nominal">in money at that time</option>
+          </select>
+        </div>
+        <div class="legend">
+          <span><i class="line"></i>Median</span>
+          <span><i style="opacity:.38"></i>Middle half (25th–75th percentile)</span>
+          <span><i style="opacity:.16"></i>8 in 10 futures (10th–90th)</span>
+        </div>
+        <div class="chart" id="fan"></div>
+      </section>
+
+      <section class="card" data-result>
+        <h2>Chance the money has run out</h2>
+        <div class="chart" id="ruin"></div>
+      </section>
+
+      <section class="card" data-result>
+        <h2>Year by year</h2>
+        <div class="table-wrap"><table id="table"></table></div>
+        <div class="hint">Each percentile is taken per year, so a column is not one single future. The 10th percentile is a bad outcome, the 90th a good one. The withdrawal stops once the money has run out. Planned withdrawal and other income are yearly totals.</div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script id="math">
+// Pure calculation functions. Rates are fractions (0.04 = 4%).
+const Fire = (() => {
+  const PATHS = 5000, MAX_YEARS = 80, STRIDE = MAX_YEARS * 12;
+
+  // Fixed seed: the same inputs always give the same result.
+  let draws;
+  function normals() {
+    if (draws) return draws;
+    let a = 12345;
+    const uniform = () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    draws = new Float32Array(PATHS * STRIDE);
+    for (let i = 0; i < draws.length; i += 2) {
+      const r = Math.sqrt(-2 * Math.log(1 - uniform())), angle = 2 * Math.PI * uniform();
+      draws[i] = r * Math.cos(angle);
+      draws[i + 1] = r * Math.sin(angle);
+    }
+    return draws;
+  }
+
+  // Lognormal yearly returns with the given long-run compound rate and standard deviation.
+  // Returns the mean and spread of the yearly log return.
+  function logReturn(rate, sd) {
+    const g = 1 + rate;
+    // The mean yearly growth factor that goes with this compound rate and spread.
+    const m = Math.sqrt((g * g + Math.sqrt(g ** 4 + 4 * g * g * sd * sd)) / 2);
+    return { mu: Math.log(g), sigma: Math.sqrt(Math.log(1 + (sd / m) ** 2)) };
+  }
+
+  // p: { start, withdraw (yearly fraction of start), rate, sd, inflation, costs, years,
+  //      tax: null or { wealthRate, wealthExempt, gainsRate, gainsExempt, gainShare },
+  //      income: null or { monthly, start (years before it begins), years (null = no end), indexed } }
+  // start * withdraw / 12 is the monthly spending; income pays part of it and any surplus is invested.
+  // With minSuccess it only counts survivors and stops as soon as that many is out of reach.
+  function run(p, minSuccess) {
+    const z = normals();
+    const { mu, sigma } = logReturn(p.rate, p.sd);
+    const drift = mu / 12 + Math.log(1 - p.costs) / 12, spread = sigma / Math.sqrt(12);
+    const detail = minSuccess === undefined, years = p.years, tax = p.tax;
+    const received = Float64Array.from({ length: years + 1 }, (_, y) => incomeIn(p, y));
+    const balances = detail ? new Float64Array(PATHS * (years + 1)) : null;
+    const failMonth = detail ? new Int32Array(PATHS) : null;
+    const taxPaid = detail ? new Float64Array(PATHS) : null;   // in today's money
+    let failures = 0;
+    const allowed = detail ? PATHS : PATHS - Math.ceil(minSuccess * PATHS - 1e-9);
+
+    for (let path = 0; path < PATHS; path++) {
+      let balance = p.start, basis = tax ? p.start * (1 - tax.gainShare) : 0;
+      let monthly = p.start * p.withdraw / 12, index = 1, failed = 0, at = path * STRIDE;
+      if (detail) balances[path * (years + 1)] = balance;
+      for (let y = 1; y <= years && !failed; y++) {
+        let gains = 0;
+        const need = monthly - received[y];   // below zero: a surplus to invest
+        for (let m = 1; m <= 12; m++) {
+          balance *= Math.exp(drift + spread * z[at++]);
+          if (need > 0 && balance < need * (1 - 1e-9)) { failed = (y - 1) * 12 + m; balance = 0; break; }
+          if (tax) {
+            if (need < 0) basis -= need;
+            else if (balance > 0) {
+              const share = Math.min(1, need / balance);
+              gains += need - basis * share;
+              basis *= 1 - share;
+            }
+          }
+          balance = Math.max(0, balance - need);
+        }
+        if (failed) break;
+        index *= 1 + p.inflation;
+        if (tax && balance > 0) {
+          // The exempt amounts rise with inflation; losses only offset gains in the same year.
+          const wealthTax = tax.wealthRate * Math.max(0, balance - tax.wealthExempt * index / (1 + p.inflation));
+          const taxable = gains - tax.gainsExempt * index / (1 + p.inflation);
+          // Selling to pay the tax realises gains too, so solve due = wealthTax + gainsRate * (taxable + due * profit).
+          const profit = 1 - basis / balance;
+          const due = Math.min(balance, taxable + wealthTax * profit <= 0 ? wealthTax
+            : (wealthTax + tax.gainsRate * taxable) / (1 - tax.gainsRate * profit));
+          basis *= 1 - due / balance;
+          balance -= due;
+          if (detail) taxPaid[path] += due / index;
+        }
+        monthly *= 1 + p.inflation;
+        if (detail) balances[path * (years + 1) + y] = balance;
+      }
+      if (failed) {
+        failures++;
+        if (detail) failMonth[path] = failed;
+        else if (failures > allowed) return false;
+      }
+    }
+    if (!detail) return true;
+    return { paths: PATHS, balances, failMonth, taxPaid, success: 1 - failures / PATHS };
+  }
+
+  // Monthly income in year y (1 is the first year), in the money of that year.
+  function incomeIn(p, y) {
+    const i = p.income;
+    if (!i || y <= i.start || (i.years !== null && y > i.start + i.years)) return 0;
+    return i.indexed ? i.monthly * Math.pow(1 + p.inflation, y - 1) : i.monthly;
+  }
+
+  const quantile = (sorted, q) => {
+    const i = (sorted.length - 1) * q, lo = Math.floor(i);
+    return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (i - lo);
+  };
+
+  // Per year: balance percentiles and the share of futures that ran out.
+  function summarise(p, result, quantiles) {
+    const column = new Float64Array(result.paths), rows = [];
+    for (let y = 0; y <= p.years; y++) {
+      for (let path = 0; path < result.paths; path++) column[path] = result.balances[path * (p.years + 1) + y];
+      column.sort();
+      let broke = 0;
+      for (const month of result.failMonth) if (month && month <= y * 12) broke++;
+      rows.push({ year: y, q: quantiles.map(q => quantile(column, q)), broke: broke / result.paths });
+    }
+    return rows;
+  }
+
+  // Highest yearly withdrawal (fraction of start, up to 100%) that reaches the wanted chance of success.
+  function solveWithdrawal(p, confidence) {
+    let lo = 0, hi = 1 + (p.income ? 12 * p.income.monthly / p.start : 0);
+    if (run({ ...p, withdraw: hi }, confidence)) return hi;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (run({ ...p, withdraw: mid }, confidence)) lo = mid; else hi = mid;
+    }
+    return lo;
+  }
+
+  // Smallest starting amount that supports the monthly spending; 0 if other income is enough on its own,
+  // null if none up to 1000 years of spending.
+  function solveCapital(p, monthly, confidence) {
+    const at = start => run({ ...p, start, withdraw: 12 * monthly / start }, confidence);
+    let lo = p.income ? 0 : Math.log(monthly), hi = Math.log(monthly * 12000);
+    if (p.income && at(1)) return 0;
+    if (!at(Math.exp(hi))) return null;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (at(Math.exp(mid))) hi = mid; else lo = mid;
+    }
+    return Math.exp(hi);
+  }
+
+  // Accepts . or , as the decimal point; spaces are ignored.
+  function parseNumber(text) {
+    const t = String(text).replace(/\s/g, '').replace(/,/g, '.');
+    if (!/^-?(\d+(\.\d*)?|\.\d+)$/.test(t)) return NaN;
+    return Number(t);
+  }
+
+  // For euro amounts: a separator followed by groups of three digits marks thousands,
+  // so 3.000, 3,000 and 3.000,50 all work.
+  function parseAmount(text) {
+    const t = String(text).replace(/\s/g, '');
+    if (/^-?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(t)) return Number(t.replace(/\./g, '').replace(',', '.'));
+    if (/^-?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/.test(t)) return Number(t.replace(/,/g, ''));
+    return parseNumber(t);
+  }
+
+  return { logReturn, incomeIn, run, summarise, solveWithdrawal, solveCapital, parseNumber, parseAmount };
+})();
+</script>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  let mode = 'success', shown = null, drawnWidth = 0, timer;
+
+  const group = digits => digits.replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+  const money = n => n >= 1e15 ? 'more than €1 000 000 000 000 000' : '€' + group(String(Math.round(n)));
+  const percent = (f, digits = 1) => (f * 100).toFixed(digits) + '%';
+  function short(n) {
+    for (const [size, unit] of [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'k']])
+      if (n >= size) return '€' + +(n / size).toFixed(2) + unit;
+    return '€' + +n.toFixed(0);
+  }
+
+  // Field rules: [label, minimum, maximum, unit]
+  const rules = {
+    start: ['Starting amount', 1, 1e12, '€'],
+    withdraw: ['Yearly withdrawal', 0, 100, '%'],
+    spending: ['Monthly amount', 1, 1e9, '€'],
+    confidence: ['Chance of success', 50, 99.9, '%'],
+    years: ['Number of years', 1, 80, ''],
+    rate: ['Expected yearly return', -50, 50, '%'],
+    sd: ['Standard deviation', 0, 100, '%'],
+    inflation: ['Inflation', -20, 50, '%'],
+    costs: ['Yearly costs', 0, 20, '%'],
+    wealthRate: ['Tax on portfolio value', 0, 100, '%'],
+    wealthExempt: ['Tax-free portfolio value', 0, 1e12, '€'],
+    gainsRate: ['Tax on gains', 0, 100, '%'],
+    gainsExempt: ['Tax-free gains', 0, 1e12, '€'],
+    gainShare: ['Share that is gain', 0, 100, '%'],
+    incomeAmount: ['Monthly income', 0, 1e9, '€'],
+    incomeStart: ['Income start', 0, 80, ''],
+    incomeYears: ['Income duration', 1, 80, '']
+  };
+  const incomeFields = ['incomeAmount', 'incomeStart', 'incomeYears'];
+  const taxFields = ['wealthRate', 'wealthExempt', 'gainsRate', 'gainsExempt', 'gainShare'];
+  const limit = (unit, n) => unit === '€' ? '€' + group(String(n)) : n + unit;
+
+  for (const id of Object.keys(rules)) {
+    const line = document.createElement('div');
+    line.id = id + '-error';
+    line.className = 'hint error';
+    $(id).closest('.unit').after(line);
+    $(id).setAttribute('aria-describedby', line.id);
+  }
+
+  // The fold-outs share one visible title, so name the field for screen readers.
+  for (const tips of document.querySelectorAll('.tips'))
+    tips.firstElementChild.setAttribute('aria-label', 'Examples and tips: ' + tips.parentElement.querySelector('label').textContent);
+
+  const visible = id => {
+    if (taxFields.includes(id)) return $('taxes').checked;
+    if (incomeFields.includes(id)) return $('income').checked;
+    const holder = $(id).closest('[data-for]');
+    return !holder || holder.dataset.for.split(' ').includes(mode);
+  };
+
+  function read() {
+    const v = {}, errors = [];
+    for (const [id, [label, min, max, unit]] of Object.entries(rules)) {
+      const input = $(id);
+      input.classList.remove('bad');
+      input.removeAttribute('aria-invalid');
+      $(id + '-error').textContent = '';
+      if (!visible(id)) continue;
+      const optional = id === 'costs' || id === 'inflation' || taxFields.includes(id);
+      if (id === 'incomeYears' && input.value.trim() === '') { v[id] = null; continue; }
+      const n = optional && input.value.trim() === '' ? 0 : (unit === '€' ? Fire.parseAmount : Fire.parseNumber)(input.value);
+      let problem = '';
+      if (Number.isNaN(n)) problem = unit === '€' ? 'enter an amount, such as 3000 or 3.000,50.' : 'enter a number, using . or , only as the decimal point.';
+      else if (n < min || n > max) problem = `must be between ${limit(unit, min)} and ${limit(unit, max)}.`;
+      else if (['years', 'incomeStart', 'incomeYears'].includes(id) && !Number.isInteger(n)) problem = 'enter a whole number of years.';
+      if (problem) {
+        input.classList.add('bad');
+        input.setAttribute('aria-invalid', 'true');
+        $(id + '-error').textContent = problem[0].toUpperCase() + problem.slice(1);
+        errors.push(`${label}: ${problem}`);
+      }
+      v[id] = n;
+    }
+    return { v, errors };
+  }
+
+  function show(label, value, note, isError) {
+    $('result-label').textContent = label;
+    $('result-value').textContent = value;
+    $('result-value').hidden = !value;
+    $('result-note').textContent = note || '';
+    $('result-note').className = isError ? 'error' : 'result-label';
+    $('bar-label').textContent = tabs.find(b => b.dataset.mode === mode).querySelector('b').textContent;
+    $('bar-value').textContent = isError ? (value || 'No result, see details') : value;
+  }
+  function fail(message) {
+    shown = null;
+    show('', '', message, true);
+    $('stats').innerHTML = '';
+    document.querySelectorAll('[data-result]').forEach(el => el.hidden = true);
+  }
+
+  function calculate() {
+    const { v, errors } = read();
+    const startHint = Fire.parseAmount($('start').value);
+    $('start-hint').textContent = startHint >= 0 ? '= ' + money(startHint) : '';
+    $('withdraw-hint').textContent = startHint > 0 && v.withdraw >= 0 ? `= ${money(startHint * v.withdraw / 1200)} per month in year 1${$('income').checked ? ', including other income' : ''}` : '';
+    const lateIncome = $('income').checked && v.incomeStart >= v.years ? 'This income starts after the plan ends, so it is not counted.' : '';
+    $('income-late').textContent = lateIncome;
+    if (errors.length) return fail(errors.join(' '));
+
+    const p = {
+      start: v.start, withdraw: v.withdraw / 100, rate: v.rate / 100, sd: v.sd / 100,
+      inflation: v.inflation / 100, costs: v.costs / 100, years: v.years,
+      tax: $('taxes').checked ? {
+        wealthRate: v.wealthRate / 100, wealthExempt: v.wealthExempt,
+        gainsRate: v.gainsRate / 100, gainsExempt: v.gainsExempt, gainShare: v.gainShare / 100
+      } : null,
+      income: $('income').checked ? {
+        monthly: v.incomeAmount, start: v.incomeStart, years: v.incomeYears, indexed: $('incomeIndexed').checked
+      } : null
+    };
+
+    const confidence = v.confidence / 100;
+    if (mode === 'withdrawal') p.withdraw = Fire.solveWithdrawal(p, confidence);
+    if (mode === 'capital') {
+      const start = Fire.solveCapital(p, v.spending, confidence);
+      if (start === null) return fail('No realistic starting amount reaches this chance of success. Lower the wanted chance or the number of years, or check the return and taxes.');
+      // With nothing needed up front, one euro keeps the monthly spending defined.
+      p.start = start || 1;
+      p.withdraw = 12 * v.spending / p.start;
+    }
+
+    const result = Fire.run(p);
+    const rows = Fire.summarise(p, result, [0.1, 0.25, 0.5, 0.75, 0.9]);
+    shown = { p, result, rows };
+
+    const monthly = p.start * p.withdraw / 12;
+    const span = `${p.years} ${p.years === 1 ? 'year' : 'years'}`;
+    const note = `Based on ${group(String(result.paths))} simulated futures.${lateIncome ? ' Your other income starts after the plan ends, so it is not counted.' : ''}`;
+    const fromPortfolio = Math.max(0, monthly - Fire.incomeIn(p, 1));
+    const needed = mode === 'capital' && p.start === 1 ? 0 : p.start;
+    if (mode === 'success') show(`Chance the money lasts ${span}`, percent(result.success), note);
+    else if (mode === 'withdrawal') show(`Highest first-year ${p.income ? 'spending' : 'withdrawal'} with a ${v.confidence}% chance to last ${span}`,
+      p.income ? `${money(monthly)} a month` : `${percent(p.withdraw, 2)} = ${money(monthly)} a month`,
+      p.income ? `${note} This is your total spending, including what other income pays for.` : note);
+    else show(`Starting amount needed for ${money(v.spending)} a month, with a ${v.confidence}% chance to last ${span}`,
+      money(needed), !needed ? `${note} Your other income covers this on its own.`
+        : `${note} The first-year withdrawal from the portfolio is ${percent(12 * fromPortfolio / needed, 2)}.`);
+
+    const deflate = Math.pow(1 + p.inflation, -p.years);
+    const end = rows[p.years].q;
+    const stats = [
+      ['Monthly withdrawal in year 1', money(fromPortfolio)],
+      ['Chance of running out', percent(1 - result.success)],
+      ["Median end amount, today's money", money(end[2] * deflate)],
+      ["Bad case (25th percentile), today's money", money(end[1] * deflate)]
+    ];
+    if (p.tax) {
+      const paid = result.taxPaid.slice().sort();
+      stats.push(["Median total tax, today's money", money(paid[Math.floor(paid.length / 2)])]);
+    }
+    $('stats').innerHTML = stats.map(([name, value]) => `<div class="stat"><span>${name}</span><b>${value}</b></div>`).join('');
+
+    document.querySelectorAll('[data-result]').forEach(el => el.hidden = false);
+    draw();
+  }
+
+  // Balances and withdrawals in the chosen kind of money.
+  function view() {
+    const { p, rows } = shown;
+    const today = $('view').value === 'today';
+    return rows.map(r => {
+      const d = today ? Math.pow(1 + p.inflation, -r.year) : 1;
+      const paidIn = today ? Math.pow(1 + p.inflation, -Math.max(0, r.year - 1)) : 1;
+      return { year: r.year, broke: r.broke, q: r.q.map(n => n * d),
+               income: r.year ? 12 * Fire.incomeIn(p, r.year) * paidIn : 0,
+               withdrawal: r.year ? Math.max(0, p.start * p.withdraw * Math.pow(1 + p.inflation, r.year - 1)
+                 - 12 * Fire.incomeIn(p, r.year)) * paidIn : 0 };
+    });
+  }
+
+  function draw() {
+    if (!shown) return;
+    drawnWidth = $('fan').clientWidth;
+    const rows = view();
+    drawTable(rows);
+    drawFan(rows);
+    drawRuin(rows);
+  }
+
+  function drawTable(rows) {
+    const other = shown.p.income;
+    let html = '<thead><tr><th>Year</th><th>Planned withdrawal</th>' + (other ? '<th>Other income</th>' : '') + '<th>10th</th><th>25th</th><th>Median</th><th>75th</th><th>90th</th><th>Run out</th></tr></thead><tbody>';
+    for (const r of rows)
+      html += `<tr><td>${r.year}</td><td>${r.year ? money(r.withdrawal) : '–'}</td>${other ? `<td>${r.year ? money(r.income) : '–'}</td>` : ''}${r.q.map(n => `<td>${money(n)}</td>`).join('')}<td>${percent(r.broke)}</td></tr>`;
+    $('table').innerHTML = html + '</tbody>';
+  }
+
+  // Axes shared by both charts.
+  function frame(box, top, H, years, label, format) {
+    const W = Math.max(280, box.clientWidth), L = 62, R = 12, T = 8, B = 40;
+    const raw = top / 4, pow = Math.pow(10, Math.floor(Math.log10(raw)));
+    const gap = [1, 2, 2.5, 5, 10].find(k => k * pow >= raw * 0.9999) * pow;
+    const max = Math.ceil(top / gap - 1e-9) * gap;
+    const x = year => L + (W - L - R) * year / years;
+    const y = n => T + (H - T - B) * (1 - n / max);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}">`;
+    for (let i = 0; i * gap <= max * 1.0001; i++) {
+      const n = i * gap;
+      svg += `<line x1="${L}" x2="${W - R}" y1="${y(n)}" y2="${y(n)}" stroke="var(${i ? '--grid' : '--axis'})"/>` +
+             `<text x="${L - 8}" y="${y(n) + 4}" text-anchor="end">${format(n)}</text>`;
+    }
+    const every = [1, 2, 5, 10, 20].find(k => years / k <= (W < 500 ? 5 : 10)) || 20;
+    for (let i = 0; i <= years; i += every)
+      svg += `<text x="${x(i)}" y="${H - B + 18}" text-anchor="middle">${i}</text>`;
+    svg += `<text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle">Years</text>`;
+    return { W, H, L, R, T, B, x, y, svg };
+  }
+
+  function hover(box, f, rows, text) {
+    box.innerHTML = f.svg + `<line class="cross" y1="${f.T}" y2="${f.H - f.B}" stroke="var(--muted)" visibility="hidden"/></svg><div class="tooltip" hidden></div>`;
+    const el = box.querySelector('svg'), tip = box.querySelector('.tooltip'), cross = box.querySelector('.cross');
+    const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+    el.onpointerdown = el.onpointermove = event => {
+      const rect = el.getBoundingClientRect(), years = rows.length - 1;
+      const at = ((event.clientX - rect.left) * f.W / rect.width - f.L) / (f.W - f.L - f.R) * years;
+      const row = rows[Math.max(0, Math.min(years, Math.round(at)))];
+      cross.setAttribute('x1', f.x(row.year));
+      cross.setAttribute('x2', f.x(row.year));
+      cross.setAttribute('visibility', 'visible');
+      tip.hidden = false;
+      tip.innerHTML = `<b>After ${row.year} ${row.year === 1 ? 'year' : 'years'}</b>` + text(row);
+      const px = f.x(row.year) * rect.width / f.W;
+      tip.style.left = '0px';
+      const left = px > rect.width / 2 ? px - tip.offsetWidth - 10 : px + 10;
+      tip.style.left = Math.max(0, Math.min(left, rect.width - tip.offsetWidth)) + 'px';
+    };
+    el.onpointerleave = event => { if (event.pointerType !== 'touch') hide(); };
+    el.onpointercancel = hide;
+    hiders.set(box, event => { if (!el.contains(event.target)) hide(); });
+  }
+  // One listener for all charts: a tap elsewhere closes their tooltips.
+  const hiders = new Map();
+  document.addEventListener('pointerdown', event => hiders.forEach(hide => hide(event)));
+
+  function drawFan(rows) {
+    const box = $('fan'), years = rows.length - 1;
+    const top = Math.max(1, ...rows.map(r => r.q[4]));
+    const f = frame(box, top, 380, years, 'Portfolio percentiles over time', short);
+    const line = i => rows.map(r => f.x(r.year) + ',' + f.y(r.q[i]));
+    for (const [low, high, opacity] of [[0, 4, 0.16], [1, 3, 0.26]])
+      f.svg += `<polygon fill="var(--s1)" opacity="${opacity}" points="${[...line(high), ...line(low).reverse()].join(' ')}"/>`;
+    f.svg += `<polyline fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" points="${line(2).join(' ')}"/>`;
+    hover(box, f, rows, r => ['90th', '75th', 'Median', '25th', '10th']
+      .map((name, i) => `<br>${name}: ${money(r.q[4 - i])}`).join(''));
+  }
+
+  function drawRuin(rows) {
+    const box = $('ruin'), years = rows.length - 1;
+    const top = Math.max(0.04, rows[years].broke);
+    const f = frame(box, top * 100, 220, years, 'Chance the money has run out, by year', n => +n.toFixed(1) + '%');
+    const width = Math.max(1, Math.min(24, (f.W - f.L - f.R) / years - 2));
+    for (const r of rows.slice(1)) {
+      const height = f.y(0) - f.y(r.broke * 100);
+      // Each bar ends at its year, so the last one stays inside the plot.
+      const left = f.x(r.year) - width;
+      if (height > 0) f.svg += `<rect x="${left}" y="${f.y(r.broke * 100)}" width="${width}" height="${height}" rx="${Math.min(4, width / 2, height)}" fill="var(--s2)"/>`;
+    }
+    hover(box, f, rows, r => `<br>Run out by then: ${percent(r.broke)}`);
+  }
+
+  // Waits until typing pauses, since solving takes a moment.
+  function schedule() {
+    clearTimeout(timer);
+    document.body.classList.add('busy');
+    timer = setTimeout(() => { calculate(); document.body.classList.remove('busy'); }, 200);
+  }
+  const showFields = () => {
+    document.querySelectorAll('[data-for]').forEach(el => el.hidden = !el.dataset.for.split(' ').includes(mode));
+    document.querySelectorAll('[data-tax]').forEach(el => el.hidden = !$('taxes').checked);
+    document.querySelectorAll('[data-income]').forEach(el => el.hidden = !$('income').checked);
+  };
+
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  function setMode(next) {
+    mode = next;
+    tabs.forEach(b => {
+      const selected = b.dataset.mode === mode;
+      b.setAttribute('aria-selected', selected);
+      b.tabIndex = selected ? 0 : -1;
+      if (selected) $('panel').setAttribute('aria-labelledby', b.id);
+    });
+    showFields();
+    schedule();
+  }
+  tabs.forEach((b, i) => {
+    b.id = 'tab-' + b.dataset.mode;
+    b.setAttribute('aria-controls', 'panel');
+    b.onclick = () => setMode(b.dataset.mode);
+    b.onkeydown = event => {
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[event.key];
+      if (to === undefined) return;
+      event.preventDefault();
+      const next = tabs[(to + tabs.length) % tabs.length];
+      setMode(next.dataset.mode);
+      next.focus();
+    };
+  });
+
+  $('form').addEventListener('input', () => { showFields(); schedule(); });
+  $('view').onchange = draw;
+  $('reset-button').onclick = () => { $('form').reset(); showFields(); schedule(); };
+
+  // Presets: all inputs plus the selected tab, saved as a small JSON file.
+  const presetFields = ['start', 'withdraw', 'spending', 'confidence', 'years', 'rate', 'sd', 'inflation', 'costs', ...taxFields];
+  const modes = ['success', 'withdrawal', 'capital'];
+  const text = value => typeof value === 'string' && value.length <= 40;
+
+  // Both kinds of file are checked in full before anything changes.
+  function applyPreset(preset) {
+    if (!preset || !preset.values) return '';
+    const values = preset.values;
+    if (preset.type === 'fire-calculator-preset') {
+      if (!modes.includes(preset.mode) || typeof preset.taxes !== 'boolean') return '';
+      if (!presetFields.every(id => text(values[id]))) return '';
+      // Presets saved before other income existed have none of it.
+      const income = preset.income === true;
+      if (income && !(incomeFields.every(id => text(values[id])) && typeof preset.incomeIndexed === 'boolean')) return '';
+      for (const id of incomeFields) $(id).value = income ? values[id] : $(id).defaultValue;
+      $('income').checked = income;
+      $('incomeIndexed').checked = income ? preset.incomeIndexed : true;
+      for (const id of presetFields) $(id).value = values[id];
+      $('taxes').checked = preset.taxes;
+      $('preset-name').value = typeof preset.name === 'string' ? preset.name.slice(0, 60) : '';
+      setMode(preset.mode);
+      return 'all inputs.';
+    }
+    if (preset.type === 'compound-calculator-preset') {
+      if (!['start', 'rate', 'costs', 'inflation'].every(id => text(values[id]))) return '';
+      const rate = Fire.parseNumber(values.rate) / 100;
+      if (Number.isNaN(rate)) return '';
+      // The compound calculator's rate may be compounded monthly or continuously.
+      const yearly = values.compounding === 'monthly' ? Math.pow(1 + rate / 12, 12) - 1
+        : values.compounding === 'continuous' ? Math.expm1(rate) : rate;
+      for (const id of ['start', 'costs', 'inflation']) $(id).value = values[id];
+      $('rate').value = String(+(yearly * 100).toFixed(2));
+      showFields();
+      schedule();
+      return 'starting amount, return, costs and inflation.';
+    }
+    return '';
+  }
+
+  $('export').onclick = () => {
+    const preset = {
+      type: 'fire-calculator-preset', version: 1, name: $('preset-name').value.trim(), mode, taxes: $('taxes').checked,
+      income: $('income').checked, incomeIndexed: $('incomeIndexed').checked,
+      values: Object.fromEntries([...presetFields, ...incomeFields].map(id => [id, $(id).value]))
+    };
+    const safeName = preset.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([JSON.stringify(preset, null, 2)], { type: 'application/json' }));
+    link.download = (safeName || 'fire-preset') + '.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    $('preset-status').textContent = 'Exported ' + link.download + ' to your downloads.';
+  };
+  $('import').onclick = () => $('import-file').click();
+  $('import-file').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    let got = '';
+    try {
+      if (file.size < 100000) got = applyPreset(JSON.parse(await file.text()));
+    } catch (error) { /* not valid JSON */ }
+    $('preset-status').textContent = got ? `Imported from ${file.name}: ${got}` : `Could not import ${file.name}: it is not a valid preset file.`;
+    event.target.value = '';
+  };
+
+  // Phones also fire resize when the address bar hides; redrawing then would close an open tooltip.
+  addEventListener('resize', () => { if ($('fan').clientWidth !== drawnWidth) draw(); });
+
+  // Small screens: the result bar shows until the full results scroll into view.
+  // The margin counts everything above the screen as in view, so jumps past the results work too.
+  new IntersectionObserver(([entry]) => {
+    $('result-bar').classList.toggle('off', entry.isIntersecting);
+  }, { rootMargin: '1000000px 0px 0px 0px' }).observe($('result-value').parentElement);
+  $('result-bar').onclick = () => $('result-value').parentElement.scrollIntoView({
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  setMode('success');
+})();
+</script>
+</body>
+</html>
