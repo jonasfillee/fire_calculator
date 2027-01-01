@@ -113,6 +113,8 @@
   td:first-child { background: inherit; }
   .busy .results, .busy .result-bar b { opacity: .5; }
   .result-bar { display: none; }
+  /* Small screens only: folds the inputs away. */
+  .form-toggle { display: none; }
 
   @media (max-width: 1200px) { .layout { grid-template-columns: 320px minmax(0, 1fr); } }
   @media (max-width: 1000px) {
@@ -127,6 +129,15 @@
                   color: var(--muted); background: var(--surface); border: 2px solid var(--s1); border-radius: 12px;
                   box-shadow: var(--shadow); cursor: pointer; }
     .result-bar.off { visibility: hidden; }
+    .form-toggle { display: flex; align-items: center; gap: 10px; width: 100%; margin: -8px 0 4px; padding: 8px 0;
+                   font: inherit; font-weight: 600; text-align: left; color: var(--text); background: none; border: 0; cursor: pointer; }
+    .form-toggle::before { content: ""; border: 6px solid transparent; border-top: 9px solid var(--s1);
+                           border-bottom: 0; transition: transform .15s; }
+    .form-toggle[aria-expanded="false"] { margin-bottom: -8px; }
+    .form-toggle[aria-expanded="false"]::before { transform: rotate(-90deg); }
+    .form-toggle[aria-expanded="false"] ~ * { display: none; }
+    /* With the inputs folded the results are right below, so the summary bar would only leave a gap. */
+    main:has(.form-toggle[aria-expanded="false"]) .result-bar { display: none; }
     .result-bar span { font-size: 13px; }
     .result-bar > span:last-child { white-space: nowrap; }
     .result-bar b { display: block; font-size: 18px; line-height: 1.25; color: var(--s1-text); overflow-wrap: anywhere; }
@@ -159,6 +170,7 @@
   <div class="layout" role="tabpanel" id="panel">
     <div class="side">
     <form class="card" id="form" autocomplete="off" onsubmit="return false">
+      <button type="button" class="form-toggle" id="form-toggle" aria-expanded="true">Inputs</button>
       <fieldset style="--group: var(--s1); --group-text: var(--s1-text)">
         <legend>Your money</legend>
         <div data-for="success withdrawal">
@@ -821,6 +833,10 @@ const Fire = (() => {
     };
   });
 
+  $('form-toggle').onclick = event => {
+    const button = event.currentTarget;
+    button.setAttribute('aria-expanded', button.getAttribute('aria-expanded') !== 'true');
+  };
   $('form').addEventListener('input', () => { showFields(); schedule(); });
   $('view').onchange = draw;
   $('reset-button').onclick = () => { $('form').reset(); showFields(); schedule(); };
